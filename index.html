@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>太鼓リズムゲーム</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap');
+
+  :root {
+    --don: #e8443a;
+    --don-dark: #b52e26;
+    --ka: #3a8ee8;
+    --ka-dark: #2266b5;
+    --gold: #f5c842;
+    --bg: #1a0a00;
+    --lane: #2d1a08;
+    --lane-bright: #3d2510;
+    --hit-line: #fff8e0;
+    --perfect: #ffe033;
+    --good: #44cc66;
+    --miss: #cc3344;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Noto Sans JP', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+
+  #game-container {
+    width: 800px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Header */
+  #header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 16px;
+  }
+  #title {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--gold);
+    text-shadow: 2px 2px 0 #8B5E00, 0 0 20px #f5c84280;
+    letter-spacing: 2px;
+  }
+  #score-area {
+    text-align: right;
+  }
+  #score-label { font-size: 11px; color: #aaa; letter-spacing: 2px; text-transform: uppercase; }
+  #score { font-size: 36px; font-weight: 900; color: white; letter-spacing: 2px; text-shadow: 0 0 10px #f5c84280; }
+
+  /* Combo */
+  #combo-area {
+    text-align: center;
+    height: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  #combo-label { font-size: 10px; color: #aaa; letter-spacing: 3px; }
+  #combo {
+    font-size: 40px;
+    font-weight: 900;
+    color: var(--gold);
+    text-shadow: 0 0 16px #f5c84299;
+    transition: transform 0.05s;
+  }
+  #combo.pop { transform: scale(1.3); }
+
+  /* Lane */
+  #lane-wrapper {
+    position: relative;
+    height: 120px;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px #00000088;
+  }
+
+  #lane-bg {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, var(--lane-bright) 0%, var(--lane) 50%, #1a0c04 100%);
+    border: 2px solid #5c3a1a;
+    border-radius: 16px;
+  }
+
+  /* Drum circle on left */
+  #drum-circle {
+    position: absolute;
+    left: 60px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 90px;
+    height: 90px;
+    border-radius: 50%;
+    z-index: 10;
+    transition: transform 0.05s;
+  }
+  #drum-circle.hit-don { transform: translateY(-50%) scale(0.88); }
+  #drum-circle.hit-ka  { transform: translateY(-50%) scale(0.88); }
+
+  #drum-outer {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #d4a96a, #7a4a1a);
+    box-shadow: 0 4px 16px #00000088, inset 0 2px 6px #fff3;
+    border: 5px solid #c08040;
+  }
+  #drum-inner {
+    position: absolute;
+    inset: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #e8c07a, #8B5E20);
+    border: 3px solid #6b4010;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+  }
+  #drum-flash {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.08s;
+  }
+  #drum-flash.flash-don { background: radial-gradient(circle, #e8443a88, transparent); opacity: 1; }
+  #drum-flash.flash-ka  { background: radial-gradient(circle, #3a8ee888, transparent); opacity: 1; }
+
+  /* Hit line */
+  #hit-line {
+    position: absolute;
+    left: 105px;
+    top: 15px;
+    bottom: 15px;
+    width: 3px;
+    background: linear-gradient(180deg, transparent, var(--hit-line), transparent);
+    z-index: 9;
+    box-shadow: 0 0 8px var(--hit-line);
+  }
+
+  /* Notes canvas */
+  #notes-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Judgment text */
+  #judgment {
+    position: absolute;
+    left: 130px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    opacity: 0;
+    z-index: 20;
+    pointer-events: none;
+    text-shadow: 0 2px 8px #00000088;
+  }
+
+  /* Progress bar */
+  #progress-bar-bg {
+    height: 8px;
+    background: #3d2510;
+    border-radius: 4px;
+    overflow: hidden;
+    border: 1px solid #5c3a1a;
+  }
+  #progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--gold), #ff9800);
+    border-radius: 4px;
+    transition: width 0.1s linear;
+    box-shadow: 0 0 8px #f5c84288;
+  }
+
+  /* Keys guide */
+  #keys-guide {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    padding: 8px 0;
+    flex-wrap: wrap;
+  }
+  .key-hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #ccc;
+  }
+  .key-badge {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13px;
+    border: 2px solid;
+  }
+  .key-badge.don { background: var(--don); border-color: var(--don-dark); color: white; transition: box-shadow 0.1s, transform 0.1s; }
+  .key-badge.ka  { background: var(--ka);  border-color: var(--ka-dark);  color: white; transition: box-shadow 0.1s, transform 0.1s; }
+  .key-badge.hint-glow-don { box-shadow: 0 0 16px 4px #e8443aaa, 0 0 4px #e8443a; transform: scale(1.12); }
+  .key-badge.hint-glow-ka  { box-shadow: 0 0 16px 4px #3a8ee8aa, 0 0 4px #3a8ee8; transform: scale(1.12); }
+
+  /* Next note indicator above drum */
+  #next-hint {
+    position: absolute;
+    left: 15px;
+    top: 6px;
+    width: 90px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #ccc;
+    z-index: 12;
+    pointer-events: none;
+  }
+  #next-hint-bar {
+    position: absolute;
+    left: 15px;
+    bottom: 6px;
+    width: 90px;
+    height: 5px;
+    border-radius: 3px;
+    background: #3d2510;
+    z-index: 12;
+    overflow: hidden;
+  }
+  #next-hint-fill {
+    height: 100%;
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.05s linear, background 0.1s;
+  }
+
+  /* Results */
+  #results-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: #00000099;
+    border-radius: 16px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    z-index: 50;
+    backdrop-filter: blur(4px);
+  }
+  #results-overlay.show { display: flex; }
+  #results-title { font-size: 36px; font-weight: 900; color: var(--gold); text-shadow: 0 0 20px #f5c84299; }
+  #results-stats { display: flex; gap: 24px; }
+  .result-stat { text-align: center; }
+  .result-stat .val { font-size: 28px; font-weight: 900; }
+  .result-stat .lbl { font-size: 11px; color: #aaa; letter-spacing: 2px; }
+  #restart-btn {
+    margin-top: 8px;
+    padding: 12px 36px;
+    border: none;
+    border-radius: 30px;
+    background: linear-gradient(135deg, var(--gold), #ff9800);
+    color: #1a0a00;
+    font-size: 16px;
+    font-weight: 900;
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 1px;
+    box-shadow: 0 4px 16px #f5c84244;
+    transition: transform 0.1s;
+  }
+  #restart-btn:hover { transform: scale(1.05); }
+
+  /* Start screen */
+  #start-overlay {
+    display: flex;
+    position: absolute;
+    inset: 0;
+    background: #00000088;
+    border-radius: 16px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 50;
+    backdrop-filter: blur(2px);
+  }
+  #start-overlay .msg { font-size: 22px; font-weight: 700; color: white; }
+  #start-overlay .sub { font-size: 14px; color: #ccc; }
+
+  /* Particles */
+  .particle {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 15;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <div id="header">
+    <div id="title">🥁 太鼓リズム</div>
+    <div id="score-area">
+      <div id="score-label">SCORE</div>
+      <div id="score">000000</div>
+    </div>
+  </div>
+
+  <div id="combo-area">
+    <div id="combo-label">COMBO</div>
+    <div id="combo">0</div>
+  </div>
+
+  <div id="lane-wrapper">
+    <div id="lane-bg"></div>
+    <div id="drum-circle">
+      <div id="drum-outer"></div>
+      <div id="drum-inner">🥁</div>
+      <div id="drum-flash"></div>
+    </div>
+    <div id="hit-line"></div>
+    <div id="next-hint">NEXT</div>
+    <div id="next-hint-bar"><div id="next-hint-fill"></div></div>
+    <canvas id="notes-canvas"></canvas>
+    <div id="judgment"></div>
+    <div id="results-overlay">
+      <div id="results-title">🎊 結果発表！</div>
+      <div id="results-stats">
+        <div class="result-stat"><div class="val" id="r-perfect" style="color:var(--perfect)">0</div><div class="lbl">PERFECT</div></div>
+        <div class="result-stat"><div class="val" id="r-good" style="color:var(--good)">0</div><div class="lbl">GOOD</div></div>
+        <div class="result-stat"><div class="val" id="r-miss" style="color:var(--miss)">0</div><div class="lbl">MISS</div></div>
+      </div>
+      <div class="result-stat" style="margin-top:4px"><div class="val" id="r-score" style="color:var(--gold);font-size:36px">0</div><div class="lbl">FINAL SCORE</div></div>
+      <button id="restart-btn">もう一度！</button>
+    </div>
+    <div id="start-overlay">
+      <div class="msg">スペースキーでスタート！</div>
+      <div class="sub">または画面をタップ</div>
+    </div>
+  </div>
+
+  <div id="progress-bar-bg"><div id="progress-bar" style="width:0%"></div></div>
+
+  <div id="keys-guide">
+    <div class="key-hint"><span class="key-badge don" id="badge-don">F / D</span><span>ドン（赤）</span></div>
+    <div class="key-hint"><span class="key-badge ka" id="badge-ka">J / K</span><span>カッ（青）</span></div>
+    <div class="key-hint" style="color:#666;font-size:12px">※タップでも遊べます</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('notes-canvas');
+const ctx = canvas.getContext('2d');
+const laneWrapper = document.getElementById('lane-wrapper');
+
+// Resize canvas
+function resizeCanvas() {
+  canvas.width = laneWrapper.clientWidth;
+  canvas.height = laneWrapper.clientHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ---- Beat map generator ----
+// Generate a fun chart procedurally
+function generateChart(bpm, measures) {
+  const beatDuration = 60000 / bpm; // ms per beat
+  const notes = [];
+  // Patterns: 0=don, 1=ka
+  const patterns = [
+    [0,0,0,0],
+    [1,1,1,1],
+    [0,1,0,1],
+    [1,0,1,0],
+    [0,0,1,0],
+    [0,1,0,0],
+    [0,0,0,1],
+    [1,0,0,0],
+    [0,0,0,0,0,0,0,0], // 8th notes
+    [0,1,0,1,0,1,0,1],
+    [1,0,1,0,1,0,1,0],
+    [0,0,1,1,0,0,1,1],
+  ];
+  // Simple fixed song map for better playability
+  const songPatterns = [
+    [0,0,0,0], [1,1,1,1], [0,1,0,1], [0,0,1,0],
+    [0,0,0,0,0,0,0,0],[0,1,0,1,0,1,0,1],
+    [0,0,1,0],[1,0,1,0],[0,1,0,0],[1,1,0,0],
+    [0,0,0,0],[1,1,1,1],[0,1,0,1],[1,0,1,0],
+    [0,0,0,1,0,0,1,0],[0,1,0,0,1,0,0,1],
+    [0,0,0,0],[0,0,0,0,0,0,0,0],[0,1,0,1,0,1,0,1],[1,0,1,0,1,0,1,0],
+    [0,0,1,1,0,0,1,1],[1,1,0,0,1,1,0,0],
+    [0,1,0,1],[0,0,0,0],[1,1,1,1],[0,1,0,1],
+    [0,0,0,0,0,0,0,0],[1,0,1,0,1,0,1,0],[0,1,0,1,0,0,1,0],
+    [0,0,0,0],[1,1,1,1],[0,1,0,1],[0,0,1,0],
+  ];
+
+  let time = beatDuration * 4; // start after 4 beats
+  for (let m = 0; m < Math.min(measures, songPatterns.length); m++) {
+    const pat = songPatterns[m % songPatterns.length];
+    const subdivision = pat.length === 8 ? 0.5 : 1;
+    for (let i = 0; i < pat.length; i++) {
+      notes.push({ time: time + i * beatDuration * subdivision, type: pat[i], hit: false, missed: false });
+    }
+    time += beatDuration * 4;
+  }
+  return notes.sort((a, b) => a.time - b.time);
+}
+
+// ---- Game state ----
+const BPM = 140;
+const MEASURES = 32;
+const SPEED = 400; // px/s
+const HIT_X = 105;
+const NOTE_R = 36;
+const PERFECT_WINDOW = 80;
+const GOOD_WINDOW = 160;
+
+let notes = [];
+let score = 0;
+let combo = 0;
+let maxCombo = 0;
+let perfectCount = 0;
+let goodCount = 0;
+let missCount = 0;
+let gameRunning = false;
+let gameStartTime = 0;
+let songDuration = 0;
+let animId = null;
+let particles = [];
+
+function initGame() {
+  notes = generateChart(BPM, MEASURES);
+  score = 0; combo = 0; maxCombo = 0;
+  perfectCount = 0; goodCount = 0; missCount = 0;
+  particles = [];
+  const lastNote = notes[notes.length - 1];
+  songDuration = lastNote.time + 2000;
+  updateScore();
+  updateCombo();
+  document.getElementById('progress-bar').style.width = '0%';
+  document.getElementById('results-overlay').classList.remove('show');
+  clearHint();
+}
+
+function updateScore() {
+  document.getElementById('score').textContent = String(score).padStart(6, '0');
+}
+
+function updateCombo() {
+  const el = document.getElementById('combo');
+  el.textContent = combo;
+  el.classList.remove('pop');
+  void el.offsetWidth;
+  if (combo > 0) el.classList.add('pop');
+}
+
+// ---- Judgment ----
+function showJudgment(text, color) {
+  const el = document.getElementById('judgment');
+  el.textContent = text;
+  el.style.color = color;
+  el.style.opacity = '1';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.opacity = '0'; }, 400);
+}
+
+// ---- Particles ----
+function spawnParticles(x, y, color, count = 8) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 / count) * i + Math.random() * 0.5;
+    const speed = 80 + Math.random() * 120;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: 4 + Math.random() * 4,
+      color,
+      life: 1.0
+    });
+  }
+}
+
+// ---- Drum visual ----
+function flashDrum(type) {
+  const circle = document.getElementById('drum-circle');
+  const flash = document.getElementById('drum-flash');
+  const cls = type === 0 ? 'hit-don' : 'hit-ka';
+  const fcls = type === 0 ? 'flash-don' : 'flash-ka';
+  circle.classList.add(cls);
+  flash.classList.add(fcls);
+  setTimeout(() => {
+    circle.classList.remove(cls);
+    flash.classList.remove(fcls);
+  }, 100);
+}
+
+// ---- Hint system ----
+const badgeDon = document.getElementById('badge-don');
+const badgeKa  = document.getElementById('badge-ka');
+const hintFill = document.getElementById('next-hint-fill');
+const hintLabel = document.getElementById('next-hint');
+const HINT_WINDOW = 600; // ms ahead to start glowing
+
+let lastHintType = -1;
+function updateHint(elapsed) {
+  // Find next unhit note
+  let next = null;
+  for (const n of notes) {
+    if (!n.hit && !n.missed) { next = n; break; }
+  }
+
+  if (!next) {
+    clearHint(); return;
+  }
+
+  const timeLeft = next.time - elapsed;
+
+  // Progress bar: fill from 0→100% as note approaches (over HINT_WINDOW ms)
+  const prog = Math.max(0, Math.min(100, (1 - timeLeft / HINT_WINDOW) * 100));
+  hintFill.style.width = prog + '%';
+  hintFill.style.background = next.type === 0 ? '#e8443a' : '#3a8ee8';
+
+  if (timeLeft < HINT_WINDOW) {
+    // Glow the correct key badge
+    if (next.type !== lastHintType) {
+      badgeDon.classList.remove('hint-glow-don');
+      badgeKa.classList.remove('hint-glow-ka');
+      lastHintType = next.type;
+    }
+    if (next.type === 0) {
+      badgeDon.classList.add('hint-glow-don');
+      badgeKa.classList.remove('hint-glow-ka');
+      hintLabel.textContent = '▶ ドン！';
+      hintLabel.style.color = '#ff8070';
+    } else {
+      badgeKa.classList.add('hint-glow-ka');
+      badgeDon.classList.remove('hint-glow-don');
+      hintLabel.textContent = '▶ カッ！';
+      hintLabel.style.color = '#70b8ff';
+    }
+  } else {
+    clearHint();
+  }
+}
+
+function clearHint() {
+  badgeDon.classList.remove('hint-glow-don');
+  badgeKa.classList.remove('hint-glow-ka');
+  hintFill.style.width = '0%';
+  hintLabel.textContent = 'NEXT';
+  hintLabel.style.color = '#ccc';
+  lastHintType = -1;
+}
+
+// ---- Audio Engine ----
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function playDon() {
+  const ac = getAudioCtx();
+  const now = ac.currentTime;
+
+  // Low drum thud — two sine layers + noise burst
+  const body = ac.createOscillator();
+  const bodyGain = ac.createGain();
+  body.type = 'sine';
+  body.frequency.setValueAtTime(180, now);
+  body.frequency.exponentialRampToValueAtTime(60, now + 0.18);
+  bodyGain.gain.setValueAtTime(1.2, now);
+  bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+  body.connect(bodyGain); bodyGain.connect(ac.destination);
+  body.start(now); body.stop(now + 0.35);
+
+  const sub = ac.createOscillator();
+  const subGain = ac.createGain();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(90, now);
+  sub.frequency.exponentialRampToValueAtTime(40, now + 0.2);
+  subGain.gain.setValueAtTime(0.8, now);
+  subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+  sub.connect(subGain); subGain.connect(ac.destination);
+  sub.start(now); sub.stop(now + 0.28);
+
+  // Attack transient noise
+  const bufSize = ac.sampleRate * 0.05;
+  const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+  const noise = ac.createBufferSource();
+  noise.buffer = buf;
+  const noiseFilter = ac.createBiquadFilter();
+  noiseFilter.type = 'bandpass';
+  noiseFilter.frequency.value = 200;
+  noiseFilter.Q.value = 0.8;
+  const noiseGain = ac.createGain();
+  noiseGain.gain.setValueAtTime(0.4, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+  noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(ac.destination);
+  noise.start(now);
+}
+
+function playKa() {
+  const ac = getAudioCtx();
+  const now = ac.currentTime;
+
+  // Rim/edge hit — high pitched with metallic decay
+  const rim = ac.createOscillator();
+  const rimGain = ac.createGain();
+  rim.type = 'triangle';
+  rim.frequency.setValueAtTime(600, now);
+  rim.frequency.exponentialRampToValueAtTime(300, now + 0.12);
+  rimGain.gain.setValueAtTime(0.9, now);
+  rimGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+  rim.connect(rimGain); rimGain.connect(ac.destination);
+  rim.start(now); rim.stop(now + 0.2);
+
+  const click = ac.createOscillator();
+  const clickGain = ac.createGain();
+  click.type = 'square';
+  click.frequency.setValueAtTime(1200, now);
+  click.frequency.exponentialRampToValueAtTime(800, now + 0.04);
+  clickGain.gain.setValueAtTime(0.5, now);
+  clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+  click.connect(clickGain); clickGain.connect(ac.destination);
+  click.start(now); click.stop(now + 0.07);
+
+  // High noise burst
+  const bufSize = ac.sampleRate * 0.06;
+  const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+  const noise = ac.createBufferSource();
+  noise.buffer = buf;
+  const noiseFilter = ac.createBiquadFilter();
+  noiseFilter.type = 'highpass';
+  noiseFilter.frequency.value = 3000;
+  const noiseGain = ac.createGain();
+  noiseGain.gain.setValueAtTime(0.5, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+  noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(ac.destination);
+  noise.start(now);
+}
+
+// ---- Hit detection ----
+function tryHit(type) {
+  if (!gameRunning) return;
+  // Always play sound on input
+  if (type === 0) playDon(); else playKa();
+  const now = performance.now() - gameStartTime;
+  let best = null, bestDiff = Infinity;
+  for (const n of notes) {
+    if (n.hit || n.missed) continue;
+    const diff = Math.abs(n.time - now);
+    if (diff < bestDiff && diff < GOOD_WINDOW) {
+      best = n; bestDiff = diff;
+    }
+  }
+  if (best && best.type === type) {
+    best.hit = true;
+    const col = type === 0 ? '#e8443a' : '#3a8ee8';
+    spawnParticles(HIT_X, canvas.height / 2, col);
+    flashDrum(type);
+    combo++;
+    maxCombo = Math.max(maxCombo, combo);
+    updateCombo();
+    if (bestDiff < PERFECT_WINDOW) {
+      score += 300 + combo * 2;
+      perfectCount++;
+      showJudgment('PERFECT!', '#ffe033');
+    } else {
+      score += 100 + combo;
+      goodCount++;
+      showJudgment('GOOD', '#44cc66');
+    }
+    updateScore();
+  } else if (!best) {
+    // miss swing — no penalty but reset combo only if clearly missed
+  }
+}
+
+// ---- Draw ----
+function drawNotes(elapsed) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const cx = canvas.width;
+  const cy = canvas.height / 2;
+
+  // Lane lines
+  ctx.strokeStyle = 'rgba(255,200,100,0.08)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(HIT_X, cy - NOTE_R + i * (NOTE_R * 2 / 4));
+    ctx.lineTo(cx, cy - NOTE_R + i * (NOTE_R * 2 / 4));
+    ctx.stroke();
+  }
+
+  // Notes
+  for (const n of notes) {
+    if (n.hit || n.missed) continue;
+    const px = HIT_X + (n.time - elapsed) * (SPEED / 1000);
+    if (px > cx + NOTE_R * 2 || px < -NOTE_R * 2) continue;
+
+    const isDon = n.type === 0;
+    const baseColor = isDon ? '#e8443a' : '#3a8ee8';
+    const darkColor = isDon ? '#b52e26' : '#2266b5';
+    const lightColor = isDon ? '#ff8070' : '#70b8ff';
+
+    // Shadow
+    ctx.save();
+    ctx.shadowColor = baseColor;
+    ctx.shadowBlur = 12;
+
+    // Outer ring
+    ctx.beginPath();
+    ctx.arc(px, cy, NOTE_R, 0, Math.PI * 2);
+    ctx.fillStyle = darkColor;
+    ctx.fill();
+
+    // Main circle
+    ctx.beginPath();
+    ctx.arc(px, cy, NOTE_R - 4, 0, Math.PI * 2);
+    const grad = ctx.createRadialGradient(px - NOTE_R * 0.3, cy - NOTE_R * 0.3, 2, px, cy, NOTE_R);
+    grad.addColorStop(0, lightColor);
+    grad.addColorStop(1, baseColor);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Inner highlight
+    ctx.beginPath();
+    ctx.arc(px - NOTE_R * 0.25, cy - NOTE_R * 0.25, NOTE_R * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fill();
+
+    ctx.restore();
+
+    // Label
+    ctx.fillStyle = 'white';
+    ctx.font = `bold 14px 'Noto Sans JP', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isDon ? 'ド' : 'カ', px, cy + 1);
+  }
+
+  // Particles
+  for (const p of particles) {
+    ctx.globalAlpha = p.life;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---- Miss detection ----
+function checkMisses(elapsed) {
+  for (const n of notes) {
+    if (n.hit || n.missed) continue;
+    if (n.time < elapsed - GOOD_WINDOW) {
+      n.missed = true;
+      missCount++;
+      combo = 0;
+      updateCombo();
+      showJudgment('MISS', '#cc3344');
+    }
+  }
+}
+
+// ---- Game loop ----
+let lastTime = 0;
+function gameLoop(ts) {
+  if (!gameRunning) return;
+  const elapsed = performance.now() - gameStartTime;
+  const dt = (ts - lastTime) / 1000;
+  lastTime = ts;
+
+  // Update particles
+  for (const p of particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 200 * dt;
+    p.life -= dt * 2.5;
+  }
+  particles = particles.filter(p => p.life > 0);
+
+  checkMisses(elapsed);
+  drawNotes(elapsed);
+  updateHint(elapsed);
+
+  // Progress
+  const prog = Math.min(elapsed / songDuration * 100, 100);
+  document.getElementById('progress-bar').style.width = prog + '%';
+
+  // End
+  if (elapsed >= songDuration) {
+    endGame();
+    return;
+  }
+  animId = requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  document.getElementById('start-overlay').style.display = 'none';
+  initGame();
+  gameRunning = true;
+  gameStartTime = performance.now();
+  lastTime = performance.now();
+  animId = requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  gameRunning = false;
+  cancelAnimationFrame(animId);
+  document.getElementById('r-perfect').textContent = perfectCount;
+  document.getElementById('r-good').textContent = goodCount;
+  document.getElementById('r-miss').textContent = missCount;
+  document.getElementById('r-score').textContent = String(score).padStart(6, '0');
+  document.getElementById('results-overlay').classList.add('show');
+}
+
+// ---- Controls ----
+const DON_KEYS = new Set(['f','d','F','D']);
+const KA_KEYS  = new Set(['j','k','J','K']);
+
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.key === ' ' && !gameRunning) { startGame(); return; }
+  if (DON_KEYS.has(e.key)) tryHit(0);
+  if (KA_KEYS.has(e.key))  tryHit(1);
+});
+
+// Touch support
+let touchLeft = false, touchRight = false;
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  for (const t of e.changedTouches) {
+    const x = t.clientX - rect.left;
+    if (x < canvas.width / 2) tryHit(0); else tryHit(1);
+  }
+}, { passive: false });
+
+document.getElementById('start-overlay').addEventListener('click', () => { if (!gameRunning) startGame(); });
+document.getElementById('restart-btn').addEventListener('click', () => {
+  document.getElementById('results-overlay').classList.remove('show');
+  startGame();
+});
+
+// Initial draw
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+</script>
+</body>
+</html>
